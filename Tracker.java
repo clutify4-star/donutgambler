@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /**
  * Reads server (system) messages and turns blackjack results into stats.
- * Only GAME messages are used, not player chat, so another player can't fake a "you won" line.
+ * Only GAME messages count, not player chat, so another player can't fake a "you won" line.
  */
 public final class Tracker {
     private static Pattern win, loss, push;
@@ -70,6 +70,8 @@ public final class Tracker {
                 c.totalNet += amount;
                 c.sessionNet += amount;
                 c.biggestWin = Math.max(c.biggestWin, amount);
+                c.streak = c.streak > 0 ? c.streak + 1 : 1;
+                c.bestWinStreak = Math.max(c.bestWinStreak, c.streak);
                 Aura.burst = 30;
             }
             case "LOSS" -> {
@@ -77,6 +79,7 @@ public final class Tracker {
                 c.totalNet -= amount;
                 c.sessionNet -= amount;
                 c.biggestLoss = Math.max(c.biggestLoss, amount);
+                c.streak = c.streak < 0 ? c.streak - 1 : -1;
             }
             default -> c.pushes++;
         }
@@ -89,13 +92,17 @@ public final class Tracker {
         c.save();
     }
 
-    public static String fmt(long v) {
+    /** 1500 -> "1.5K", no sign. */
+    public static String money(long v) {
         long a = Math.abs(v);
-        String s;
-        if (a >= 1_000_000_000L) s = String.format("%.2fB", a / 1e9);
-        else if (a >= 1_000_000L) s = String.format("%.2fM", a / 1e6);
-        else if (a >= 1_000L) s = String.format("%.1fK", a / 1e3);
-        else s = Long.toString(a);
-        return (v < 0 ? "-" : "+") + s;
+        if (a >= 1_000_000_000L) return String.format("%.2fB", a / 1e9);
+        if (a >= 1_000_000L) return String.format("%.2fM", a / 1e6);
+        if (a >= 1_000L) return String.format("%.1fK", a / 1e3);
+        return Long.toString(a);
+    }
+
+    /** With sign: +1.5K / -300. */
+    public static String fmt(long v) {
+        return (v < 0 ? "-" : "+") + money(v);
     }
 }

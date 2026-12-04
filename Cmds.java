@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /** /gl  (client-side only, never sent to the server). */
@@ -12,10 +13,16 @@ public final class Cmds {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, buildContext) ->
                 dispatcher.register(ClientCommands.literal("gl")
                         .executes(ctx -> { stats(ctx.getSource()); return Command.SINGLE_SUCCESS; })
+                        .then(ClientCommands.literal("menu").executes(ctx -> {
+                            Minecraft mc = Minecraft.getInstance();
+                            // open on the next tick so the chat screen closing doesn't cancel it
+                            mc.execute(() -> mc.gui.setScreen(new MenuScreen(null)));
+                            return Command.SINGLE_SUCCESS;
+                        }))
                         .then(ClientCommands.literal("hud").executes(ctx -> {
                             Cfg.INSTANCE.hud = !Cfg.INSTANCE.hud;
                             Cfg.INSTANCE.save();
-                            say(ctx.getSource(), "HUD " + (Cfg.INSTANCE.hud ? "on" : "off"));
+                            say(ctx.getSource(), "Stats panel " + (Cfg.INSTANCE.hud ? "on" : "off"));
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(ClientCommands.literal("aura").executes(ctx -> {
@@ -25,30 +32,34 @@ public final class Cmds {
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(ClientCommands.literal("sky").executes(ctx -> {
-                            int cur = -2;
-                            for (int i = 0; i < Hud.SKY_PRESETS.length; i++) {
-                                if (Hud.SKY_PRESETS[i] == Cfg.INSTANCE.skyTint) cur = i;
-                            }
-                            Cfg.INSTANCE.skyTint = Hud.SKY_PRESETS[(cur + 1) % Hud.SKY_PRESETS.length];
+                            Cfg.INSTANCE.skyStyle = (Cfg.INSTANCE.skyStyle + 1) % Opt.SKY.length;
                             Cfg.INSTANCE.save();
-                            say(ctx.getSource(), Cfg.INSTANCE.skyTint < 0
-                                    ? "Sky tint off"
-                                    : String.format("Sky tint #%06X", Cfg.INSTANCE.skyTint));
+                            say(ctx.getSource(), "Sky: " + Opt.SKY[Cfg.INSTANCE.skyStyle]);
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(ClientCommands.literal("reset").executes(ctx -> {
                             Cfg.INSTANCE.sessionNet = 0;
+                            Cfg.INSTANCE.sessionStart = System.currentTimeMillis();
                             say(ctx.getSource(), "Session reset (all-time kept).");
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(ClientCommands.literal("resetall").executes(ctx -> {
                             Cfg c = Cfg.INSTANCE;
-                            c.sessionNet = 0; c.totalNet = 0;
+                            c.sessionNet = 0;
+                            c.sessionStart = System.currentTimeMillis();
+                            c.totalNet = 0;
                             c.wins = c.losses = c.pushes = 0;
                             c.biggestWin = c.biggestLoss = 0;
+                            c.streak = 0;
+                            c.bestWinStreak = 0;
                             c.history.clear();
                             c.save();
                             say(ctx.getSource(), "All stats wiped.");
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                        .then(ClientCommands.literal("clear").executes(ctx -> {
+                            Feed.clear();
+                            say(ctx.getSource(), "Feeds cleared.");
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(ClientCommands.literal("last").executes(ctx -> {
@@ -59,6 +70,7 @@ public final class Cmds {
                         .then(ClientCommands.literal("reload").executes(ctx -> {
                             Cfg.INSTANCE = Cfg.load();
                             Tracker.recompile();
+                            Feed.recompile();
                             say(ctx.getSource(), "Config reloaded (session reset to 0).");
                             return Command.SINGLE_SUCCESS;
                         }))));
@@ -68,10 +80,12 @@ public final class Cmds {
         Cfg c = Cfg.INSTANCE;
         say(src, "Session " + Tracker.fmt(c.sessionNet) + " | All-time " + Tracker.fmt(c.totalNet));
         say(src, "W/L/P " + c.wins + "/" + c.losses + "/" + c.pushes);
-        say(src, "Commands: hud, aura, sky, reset, resetall, last, reload");
+        say(src, "Commands: menu, hud, aura, sky, reset, resetall, clear, last, reload");
     }
 
     private static void say(FabricClientCommandSource src, String s) {
         src.sendFeedback(Component.literal("[Gambler] " + s));
     }
+
+    private Cmds() {}
 }
