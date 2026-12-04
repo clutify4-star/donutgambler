@@ -1,5 +1,4 @@
 plugins {
-    // Minecraft 26.1+ is unobfuscated: this plugin does no remapping, and there is no "mappings" line.
     id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
     id 'maven-publish'
 }
@@ -11,7 +10,18 @@ base {
     archivesName = project.archives_base_name
 }
 
-repositories {
+// All files sit at the repo root (no src folder)
+sourceSets {
+    main {
+        java {
+            srcDirs = ['.']
+            include '*.java'
+        }
+        resources {
+            srcDirs = ['.']
+            include 'fabric.mod.json'
+        }
+    }
 }
 
 dependencies {
