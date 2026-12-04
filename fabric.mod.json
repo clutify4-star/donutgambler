@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "donutgambler",
+  "version": "1.0.0",
+  "name": "Donut Gambler",
+  "description": "Blackjack profit tracker HUD with a win/loss aura and sky glow. Client-side only.",
+  "authors": ["You"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.donutgambler.DonutGambler"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

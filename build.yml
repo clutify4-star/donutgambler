@@ -1,0 +1,47 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Build
+        run: chmod +x gradlew && ./gradlew build
+      - name: Make Modrinth pack (.mrpack)
+        run: |
+          set -e
+          JAR=$(ls build/libs/donutgambler-*.jar | grep -v sources | head -1)
+          API=$(curl -sG "https://api.modrinth.com/v2/project/fabric-api/version" \
+            --data-urlencode 'game_versions=["26.3"]' \
+            --data-urlencode 'loaders=["fabric"]' | jq '.[0]')
+          FILE=$(echo "$API" | jq '(.files | map(select(.primary==true))[0]) // .files[0]')
+          mkdir -p pack/overrides/mods
+          cp "$JAR" pack/overrides/mods/
+          jq -n --argjson f "$FILE" '{
+            formatVersion: 1, game: "minecraft", versionId: "1.0.0", name: "Donut Gambler",
+            files: [{
+              path: ("mods/" + $f.filename),
+              hashes: {sha1: $f.hashes.sha1, sha512: $f.hashes.sha512},
+              env: {client: "required", server: "unsupported"},
+              downloads: [$f.url],
+              fileSize: $f.size
+            }],
+            dependencies: {minecraft: "26.3", "fabric-loader": "0.20.1"}
+          }' > pack/modrinth.index.json
+          cd pack && zip -r ../donutgambler.mrpack modrinth.index.json overrides
+      - name: Upload files
+        uses: actions/upload-artifact@v4
+        with:
+          name: donutgambler
+          path: |
+            donutgambler.mrpack
+            build/libs/*.jar
+            !build/libs/*-sources.jar
